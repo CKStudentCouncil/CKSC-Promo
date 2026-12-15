@@ -34,16 +34,19 @@
     </div>
 
     <q-dialog v-model="viewerOpen" maximized transition-show="fade" transition-hide="fade">
-      <div class="book-viewer">
+      <div
+        class="book-viewer"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerCancel"
+      >
         <q-carousel
           v-model="current"
           animated
-          swipeable
           infinite
-          arrows
-          transition-prev="slide-right"
-          transition-next="slide-left"
-          control-color="white"
+          :transition-prev="transitionPrev"
+          :transition-next="transitionNext"
           class="book-carousel"
         >
           <q-carousel-slide
@@ -52,9 +55,35 @@
             :name="index"
             class="book-slide"
           >
-            <img :src="src" :alt="`特約本第 ${index + 1} 頁`" class="book-slide-img" />
+            <img
+              :src="src"
+              :alt="`特約本第 ${index + 1} 頁`"
+              class="book-slide-img"
+              :class="{ 'is-dragging': dragging }"
+              :style="index === current ? { transform: `translateX(${dragOffset}px)` } : undefined"
+              draggable="false"
+            />
           </q-carousel-slide>
         </q-carousel>
+
+        <q-btn
+          round
+          unelevated
+          icon="chevron_left"
+          size="lg"
+          class="book-nav book-nav--prev"
+          aria-label="上一頁"
+          @click="prev"
+        />
+        <q-btn
+          round
+          unelevated
+          icon="chevron_right"
+          size="lg"
+          class="book-nav book-nav--next"
+          aria-label="下一頁"
+          @click="next"
+        />
 
         <div class="book-viewer-bar">
           <span>{{ current + 1 }} / {{ pages.length }}</span>
@@ -62,9 +91,9 @@
         <q-btn
           v-close-popup
           round
-          flat
+          unelevated
           icon="close"
-          color="white"
+          size="md"
           class="book-viewer-close"
           aria-label="關閉"
         />
@@ -74,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 
 const PAGE_COUNT = 24;
 const pages = Array.from(
@@ -87,6 +116,95 @@ const pdfUrl = 'https://drive.google.com/file/d/1RMlQAkWiI-Z_H8U2BTk-16MYjWb3NI5
 
 const viewerOpen = ref(false);
 const current = ref(0);
+const transitionPrev = ref('slide-right');
+const transitionNext = ref('slide-left');
+
+function go(step: 1 | -1) {
+  // Keep the slide direction matching the gesture, also when wrapping around.
+  transitionPrev.value = step === 1 ? 'slide-left' : 'slide-right';
+  transitionNext.value = step === 1 ? 'slide-left' : 'slide-right';
+  current.value = (current.value + step + PAGE_COUNT) % PAGE_COUNT;
+}
+
+function next() {
+  go(1);
+}
+
+function prev() {
+  go(-1);
+}
+
+// Swipe handling. Quasar's built-in `swipeable` only reacts to fast flicks and
+// did not fire inside the maximized dialog, so gestures are tracked here.
+const SWIPE_DISTANCE = 50; // px
+const SWIPE_VELOCITY = 0.35; // px per ms, for short quick flicks
+
+const dragOffset = ref(0);
+const dragging = ref(false);
+let startX = 0;
+let startY = 0;
+let startTime = 0;
+let pointerId: number | null = null;
+let axis: 'x' | 'y' | null = null;
+
+function resetDrag() {
+  pointerId = null;
+  axis = null;
+  dragging.value = false;
+  dragOffset.value = 0;
+}
+
+function onPointerDown(evt: PointerEvent) {
+  if (pointerId !== null || evt.button !== 0) return;
+  if ((evt.target as HTMLElement).closest('button')) return;
+  pointerId = evt.pointerId;
+  startX = evt.clientX;
+  startY = evt.clientY;
+  startTime = Date.now();
+  axis = null;
+}
+
+function onPointerMove(evt: PointerEvent) {
+  if (evt.pointerId !== pointerId) return;
+  const dx = evt.clientX - startX;
+  const dy = evt.clientY - startY;
+  if (axis === null && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+    axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (axis === 'x') {
+      dragging.value = true;
+      (evt.currentTarget as HTMLElement).setPointerCapture?.(evt.pointerId);
+    }
+  }
+  if (axis === 'x') dragOffset.value = dx;
+}
+
+function onPointerUp(evt: PointerEvent) {
+  if (evt.pointerId !== pointerId) return;
+  const dx = evt.clientX - startX;
+  const elapsed = Math.max(Date.now() - startTime, 1);
+  const isSwipe =
+    axis === 'x' &&
+    (Math.abs(dx) > SWIPE_DISTANCE || (Math.abs(dx) > 20 && Math.abs(dx) / elapsed > SWIPE_VELOCITY));
+  resetDrag();
+  if (isSwipe) go(dx < 0 ? 1 : -1);
+}
+
+function onPointerCancel(evt: PointerEvent) {
+  if (evt.pointerId === pointerId) resetDrag();
+}
+
+function onKeydown(evt: KeyboardEvent) {
+  if (evt.key === 'ArrowRight') next();
+  else if (evt.key === 'ArrowLeft') prev();
+}
+
+watch(viewerOpen, (isOpen) => {
+  resetDrag();
+  if (isOpen) window.addEventListener('keydown', onKeydown);
+  else window.removeEventListener('keydown', onKeydown);
+});
+
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 function open(index: number) {
   current.value = index;
@@ -189,6 +307,17 @@ function open(index: number) {
   padding: 48px 8px;
 }
 
+/* Hand horizontal gestures to the swipe handler on every element, since the
+   carousel slides are scroll containers and would otherwise claim the pan. */
+.book-viewer,
+.book-viewer :deep(*) {
+  touch-action: pan-y pinch-zoom;
+}
+
+.book-viewer {
+  user-select: none;
+}
+
 .book-slide-img {
   max-width: 100%;
   max-height: 100%;
@@ -196,6 +325,50 @@ function open(index: number) {
   border-radius: 6px;
   user-select: none;
   -webkit-user-drag: none;
+  transition: transform 0.2s ease;
+}
+
+.book-slide-img.is-dragging {
+  transition: none;
+}
+
+.book-nav,
+.book-viewer-close {
+  position: absolute;
+  z-index: 2;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.book-nav:hover,
+.book-viewer-close:hover {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.book-nav {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.book-nav--prev {
+  left: 12px;
+}
+
+.book-nav--next {
+  right: 12px;
+}
+
+@media (min-width: 600px) {
+  .book-nav--prev {
+    left: 24px;
+  }
+
+  .book-nav--next {
+    right: 24px;
+  }
 }
 
 .book-viewer-bar {
@@ -211,9 +384,7 @@ function open(index: number) {
 }
 
 .book-viewer-close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
+  top: 12px;
+  right: 12px;
 }
 </style>
