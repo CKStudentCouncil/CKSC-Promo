@@ -40,6 +40,7 @@
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerCancel"
+        @touchmove="onTouchMove"
       >
         <q-carousel
           v-model="current"
@@ -136,7 +137,9 @@ function prev() {
 
 // Swipe handling. Quasar's built-in `swipeable` only reacts to fast flicks and
 // did not fire inside the maximized dialog, so gestures are tracked here.
-const SWIPE_DISTANCE = 50; // px
+// iOS Safari may still cancel the pointer when it starts a native gesture, so
+// the last known position decides the swipe on cancel as well.
+const SWIPE_DISTANCE = 40; // px
 const SWIPE_VELOCITY = 0.35; // px per ms, for short quick flicks
 
 const dragOffset = ref(0);
@@ -144,6 +147,7 @@ const dragging = ref(false);
 let startX = 0;
 let startY = 0;
 let startTime = 0;
+let lastX = 0;
 let pointerId: number | null = null;
 let axis: 'x' | 'y' | null = null;
 
@@ -161,11 +165,13 @@ function onPointerDown(evt: PointerEvent) {
   startX = evt.clientX;
   startY = evt.clientY;
   startTime = Date.now();
+  lastX = evt.clientX;
   axis = null;
 }
 
 function onPointerMove(evt: PointerEvent) {
   if (evt.pointerId !== pointerId) return;
+  lastX = evt.clientX;
   const dx = evt.clientX - startX;
   const dy = evt.clientY - startY;
   if (axis === null && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
@@ -178,9 +184,8 @@ function onPointerMove(evt: PointerEvent) {
   if (axis === 'x') dragOffset.value = dx;
 }
 
-function onPointerUp(evt: PointerEvent) {
-  if (evt.pointerId !== pointerId) return;
-  const dx = evt.clientX - startX;
+function finishSwipe(endX: number) {
+  const dx = endX - startX;
   const elapsed = Math.max(Date.now() - startTime, 1);
   const isSwipe =
     axis === 'x' &&
@@ -189,8 +194,17 @@ function onPointerUp(evt: PointerEvent) {
   if (isSwipe) go(dx < 0 ? 1 : -1);
 }
 
+function onPointerUp(evt: PointerEvent) {
+  if (evt.pointerId === pointerId) finishSwipe(evt.clientX);
+}
+
 function onPointerCancel(evt: PointerEvent) {
-  if (evt.pointerId === pointerId) resetDrag();
+  if (evt.pointerId === pointerId) finishSwipe(lastX);
+}
+
+function onTouchMove(evt: TouchEvent) {
+  // Keep the browser from turning a horizontal drag into its own gesture.
+  if (axis === 'x' && evt.cancelable) evt.preventDefault();
 }
 
 function onKeydown(evt: KeyboardEvent) {
@@ -290,7 +304,11 @@ function open(index: number) {
 .book-viewer {
   position: relative;
   width: 100vw;
+  /* dvh: the visible height, without the area behind mobile browser bars. */
   height: 100vh;
+  height: 100dvh;
+  /* Quasar makes dialog content a scroll container; nothing scrolls here. */
+  overflow: hidden;
   background: rgba(15, 12, 10, 0.95);
 }
 
@@ -304,14 +322,16 @@ function open(index: number) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px 8px;
+  padding: calc(48px + env(safe-area-inset-top)) 8px calc(56px + env(safe-area-inset-bottom));
 }
 
-/* Hand horizontal gestures to the swipe handler on every element, since the
-   carousel slides are scroll containers and would otherwise claim the pan. */
+/* Hand every gesture to the swipe handler on every element, since the
+   carousel slides are scroll containers and would otherwise claim the pan.
+   `none` rather than `pan-y pinch-zoom`: iOS Safari rejects `pinch-zoom` and
+   would drop the whole declaration (the site disables zooming anyway). */
 .book-viewer,
 .book-viewer :deep(*) {
-  touch-action: pan-y pinch-zoom;
+  touch-action: none;
 }
 
 .book-viewer {
@@ -382,7 +402,7 @@ function open(index: number) {
 .book-viewer-bar {
   position: absolute;
   left: 50%;
-  bottom: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   padding: 4px 14px;
   border-radius: 999px;
@@ -392,7 +412,7 @@ function open(index: number) {
 }
 
 .book-viewer-close {
-  top: 12px;
+  top: calc(12px + env(safe-area-inset-top));
   right: 12px;
 }
 </style>
