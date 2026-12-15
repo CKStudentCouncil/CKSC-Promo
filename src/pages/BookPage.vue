@@ -68,7 +68,7 @@
 
         <q-btn
           round
-          unelevated
+          flat
           icon="chevron_left"
           size="lg"
           class="book-nav book-nav--prev"
@@ -77,7 +77,7 @@
         />
         <q-btn
           round
-          unelevated
+          flat
           icon="chevron_right"
           size="lg"
           class="book-nav book-nav--next"
@@ -91,7 +91,7 @@
         <q-btn
           v-close-popup
           round
-          unelevated
+          flat
           icon="close"
           size="md"
           class="book-viewer-close"
@@ -337,15 +337,23 @@ function open(index: number) {
   position: absolute;
   z-index: 2;
   color: #fff;
-  background: rgba(0, 0, 0, 0.5);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: transparent;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8));
+  transition: opacity 0.2s ease;
 }
 
 .book-nav:hover,
 .book-viewer-close:hover {
-  background: rgba(0, 0, 0, 0.7);
+  opacity: 0.8;
+}
+
+.book-nav :deep(.q-icon) {
+  font-size: 2.6rem;
+}
+
+.book-nav :deep(.q-focus-helper),
+.book-viewer-close :deep(.q-focus-helper) {
+  display: none;
 }
 
 .book-nav {
@@ -354,11 +362,11 @@ function open(index: number) {
 }
 
 .book-nav--prev {
-  left: 12px;
+  left: -4px;
 }
 
 .book-nav--next {
-  right: 12px;
+  right: -4px;
 }
 
 @media (min-width: 600px) {
