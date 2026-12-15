@@ -9,8 +9,9 @@
 - Responsive web interface for desktop and mobile devices.
 - Firebase Hosting deployment with SPA history fallback.
 - Store content managed as JSON files in [`src/content/stores`](./src/content/stores).
+- Read the partner book (特約本) page by page in [`src/pages/BookPage.vue`](./src/pages/BookPage.vue); page images live in [`public/book-pages`](./public/book-pages).
 
-The map and bookmark pages are currently placeholders and will be completed in a future release.
+The map page is currently a placeholder and will be completed in a future release.
 
 ## Tech stack
 

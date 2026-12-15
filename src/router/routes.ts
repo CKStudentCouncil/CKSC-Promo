@@ -14,7 +14,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/book',
     component: () => import('layouts/MainLayout.vue'),
-    children: [{ path: '', component: () => import('pages/ComingSoonPage.vue') }],
+    children: [{ path: '', component: () => import('pages/BookPage.vue') }],
   },
   {
     path: '/ckhs',
